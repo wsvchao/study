@@ -1906,7 +1906,14 @@ function render(){
   window.scrollTo(0, _y); st.keepScroll=0;
   if(st.screen==="chapter" && st.ch && st.ch.v){
     var cur=document.getElementById("chcur");
-    if(cur){ try{ cur.scrollIntoView({block:"center"}); }catch(e){} }
+    if(cur){
+      if(st.ch.top){
+        /* 從外部連結開啟：該節顯示在畫面最上方（上方工具列下面） */
+        var _bar=document.querySelector(".bar"), _bh=_bar?_bar.getBoundingClientRect().height:0;
+        var _sec=cur.previousElementSibling, _el=(_sec&&_sec.classList.contains("chsec"))?_sec:cur;
+        window.scrollTo(0, Math.max(0, _el.getBoundingClientRect().top + window.scrollY - _bh - 8));
+      } else { try{ cur.scrollIntoView({block:"center"}); }catch(e){} }
+    }
   }
   cmSheetRefresh();
   if(CMRF && st.screen !== "chapter" && st.screen !== "cm") CMRF = null;
@@ -2596,7 +2603,7 @@ function viewChapter(s){
     (SEC[ch.bi] || []).forEach(function(sc){ if(sc[0] === ch.c) (secAt[sc[1]] = secAt[sc[1]] || []).push(sc); });
     body = nums.map(function(n){
       var ck = ch.bi + "." + ch.c + "." + n, hasCm = cmAvail(ck, s);
-      return (secAt[n] ? secAt[n].map(function(sc){ return secHtml(sc, s); }).join("") : "") + '<div class="chline' + (n === ch.v ? " cur" : "") + (cmCover[n] ? " cmr" : "") + '" id="' + (n === ch.v ? "chcur" : "") + '"' +
+      return (secAt[n] ? secAt[n].map(function(sc){ return secHtml(sc, s); }).join("") : "") + '<div class="chline' + ((n === ch.v || (ch.v && ch.z && n > ch.v && n <= ch.z)) ? " cur" : "") + (cmCover[n] ? " cmr" : "") + '" id="' + (n === ch.v ? "chcur" : "") + '"' +
         ' data-hv="' + ck + '">' +
         (hasCm ? '<span class="chn hascm" role="button" aria-label="' + esc(s.cmBtn) + '" data-cmv="' + ck + '">' + n + "</span>"
                : '<span class="chn">' + n + "</span>") +
@@ -4561,10 +4568,11 @@ document.addEventListener("click", function(e){
   e.preventDefault(); e.stopPropagation();
   egwOpen(a.getAttribute("href"));
 }, true);
-function goBible(bi0, c, v){
+function goBible(bi0, c, v, z, top){
   if(bi0 < 0 || bi0 > 65 || !c) return;
   st.bi = bi0; st.chFrom = "bchap";
   openChapter(bi0, c, v);
+  if(st.ch){ if(z && z > v) st.ch.z = z; if(top) st.ch.top = 1; if(z || top) render(); }
 }
 window.addEventListener("message", function(e){
   if(e.origin !== location.origin || !e.data || e.data.t !== "egw-bible") return;
@@ -4580,12 +4588,19 @@ window.addEventListener("message", function(e){
   if(!/^#go=bible\//.test(h)){
     try{ h = sessionStorage.getItem("study.pendingGo") || ""; sessionStorage.removeItem("study.pendingGo"); }catch(e){ h = ""; }
   }
-  var m = /^#go=bible\/(\d+)\.(\d+)\.(\d+)$/.exec(h);
+  var m = /^#go=bible\/(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$/.exec(h);
   if(!m) return;
   window.__deepGo = h;
   try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
-  goBible(+m[1] - 1, +m[2], +m[3]);
+  goBible(+m[1] - 1, +m[2], +m[3], m[4] ? +m[4] : 0, 1);
 })();
+/* 文件裡的經文連結在已開啟的分頁再點一次時（只改 # 後面），也要跳到該章節 */
+window.addEventListener("hashchange", function(){
+  var m = /^#go=bible\/(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$/.exec(location.hash || "");
+  if(!m) return;
+  try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
+  goBible(+m[1] - 1, +m[2], +m[3], m[4] ? +m[4] : 0, 1);
+});
 
 /* 讀經頁面：手指往左滑 → 前一章；往右滑 → 後一章（只在整章閱讀畫面、沒有開注釋時有效） */
 (function(){
